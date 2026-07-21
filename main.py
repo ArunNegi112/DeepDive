@@ -1,4 +1,5 @@
 from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Literal, Optional
@@ -102,5 +103,5 @@ def chat(request: ChatRequest):
 # ------------------- Optional -------------------
 
 @app.get("/")
-def home():
-    return {"status": "Backend Running"}
+def root():
+    return RedirectResponse(url="/chat")
