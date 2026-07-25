@@ -1,0 +1,23 @@
+version: "3.8"
+
+services:
+  backend:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    volumes:
+      - ./users.db:/app/users.db
+      - ./chats.db:/app/chats.db
+      - ./uploads:/app/uploads
+      - ./vector_db_1:/app/vector_db_1
+    restart: unless-stopped
+
+  frontend:
+    build: ./Frontend_DeepDive
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped

@@ -11,8 +11,7 @@ function ChatArea({
   const [input, setInput] = useState("");
   const [selectedFile, setSelectedFile] = useState(null);
   const [loading, setLoading] = useState(false);
-  
-  
+
   const handleSend = async () => {
     if (!input.trim()) return;
 
@@ -20,41 +19,42 @@ function ChatArea({
 
     setMessages((prev) => [
       ...prev,
-      {
-        role: "user",
-        text: userMessage,
-      },
+      { role: "user", text: userMessage },
+      { role: "assistant", text: "" },
     ]);
 
     setInput("");
     setLoading(true);
 
     try {
-      const response = await sendMessage({
-        message: userMessage,
-        thread_id: threadId,
-        retrieval_strategy: "both",
-      });
-
-      
-
-      setMessages((prev) => [
-        ...prev,
+      await sendMessage(
         {
-          role: "assistant",
-          text: response.answer,
+          message: userMessage,
+          thread_id: threadId,
+          retrieval_strategy: "both",
         },
-      ]);
+        (streamedText) => {
+          setMessages((prev) => {
+            const updated = [...prev];
+            updated[updated.length - 1] = {
+              role: "assistant",
+              text: streamedText,
+            };
+            return updated;
+          });
+        }
+      );
     } catch (err) {
       console.error(err);
 
-      setMessages((prev) => [
-        ...prev,
-        {
+      setMessages((prev) => {
+        const updated = [...prev];
+        updated[updated.length - 1] = {
           role: "assistant",
           text: "Something went wrong. Please try again.",
-        },
-      ]);
+        };
+        return updated;
+      });
     } finally {
       setLoading(false);
     }

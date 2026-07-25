@@ -1,0 +1,11 @@
+env/
+__pycache__/
+*.pyc
+uploads/
+vector_db_1/
+chats.db
+chats.db-shm
+chats.db-wal
+users.db
+workflow.png
+.env

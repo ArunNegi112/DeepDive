@@ -1,11 +1,16 @@
-from fastapi import FastAPI, UploadFile, File, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi import FastAPI, UploadFile, File, HTTPException, Depends
+from fastapi.responses import RedirectResponse, StreamingResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Literal, Optional
 from uuid import uuid4
 import shutil
 import os
+from auth import (
+    init_db, create_user, authenticate_user, create_access_token,
+    get_current_user, UserAuth, Token
+)
+
 
 # Import your existing code
 from indexing import persist
@@ -15,6 +20,10 @@ from langchain_core.messages import HumanMessage
 # ------------------- FastAPI -------------------
 
 app = FastAPI(title="DeepDive Backend")
+init_db()  # add near app startup, after `app = FastAPI(...)`
+
+# ----------------------------------------------
+
 
 # Allow frontend requests
 app.add_middleware(
@@ -44,7 +53,7 @@ class ChatResponse(BaseModel):
 # ------------------- Upload Endpoint -------------------
 
 @app.post("/upload")
-async def upload_document(file: UploadFile = File(...)):
+async def upload_document(file: UploadFile = File(...),current_user=Depends(get_current_user)):
     """
     Upload a PDF and index it into Chroma.
     """
@@ -70,9 +79,22 @@ async def upload_document(file: UploadFile = File(...)):
 
 
 # ------------------- Chat Endpoint -------------------
+@app.post("/auth/signup", response_model=Token)
+def signup(user: UserAuth):
+    create_user(user.username, user.password)
+    token = create_access_token({"sub": user.username})
+    return Token(access_token=token)
+
+@app.post("/auth/login", response_model=Token)
+def login(user: UserAuth):
+    authenticated = authenticate_user(user.username, user.password)
+    if not authenticated:
+        raise HTTPException(status_code=401, detail="Invalid username or password")
+    token = create_access_token({"sub": user.username})
+    return Token(access_token=token)
 
 @app.post("/chat", response_model=ChatResponse)
-def chat(request: ChatRequest):
+def chat(request: ChatRequest, current_user=Depends(get_current_user)):
     """
     Runs LangGraph workflow.
     """
@@ -90,14 +112,14 @@ def chat(request: ChatRequest):
         ]
     }
 
-    response = workflow.invoke(
-        state,
-        config=config
-    )
+    def event_generator():
+        for chunk in workflow.stream(state, config=config, stream_mode="messages"):
+            # chunk shape depends on your graph — see note below
+            token = chunk[0].content if hasattr(chunk[0], "content") else str(chunk)
+            if token:
+                yield token
 
-    return ChatResponse(
-        answer=response["final_response"].content
-    )
+    return StreamingResponse(event_generator(), media_type="text/plain")
 
 
 # ------------------- Optional -------------------
